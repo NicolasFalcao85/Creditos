@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="manifest" href="manifest.json">
+<title>Tarjeta de créditos</title>
+<style>
+  body{font-family:system-ui,sans-serif;max-width:420px;margin:auto;padding:16px;text-align:center;background:#fff8e7;color:#222}
+  #saldo{font-size:72px;font-weight:700;margin:8px 0}
+  button,input{font-size:20px;padding:14px;margin:6px 0;width:100%;box-sizing:border-box;border-radius:12px;border:1px solid #999}
+  button{background:#6c3ce9;color:#fff;border:0}
+  #msg{min-height:48px;font-size:18px}
+</style>
+</head>
+<body>
+<h1>💳 Mis créditos</h1>
+<div id="saldo">–</div>
+<p id="msg">Tocá un botón y apoyá la tarjeta.</p>
+<input id="monto" type="number" min="1" step="1" value="10" inputmode="numeric">
+<button data-op="ver">👀 Ver saldo</button>
+<button data-op="cargar">➕ Cargar</button>
+<button data-op="gastar">➖ Gastar</button>
+<button data-op="nueva">🆕 Preparar tarjeta (saldo 0)</button>
+
+<script>
+const PREFIJO = "CREDITOS:";
+const $ = id => document.getElementById(id);
+const msg = t => $("msg").textContent = t;
+let pendiente = null, lector = null, ocupado = false;
+
+function leerSaldo(message) {
+  for (const r of message.records) {
+    if (r.recordType !== "text") continue;
+    const t = new TextDecoder(r.encoding || "utf-8").decode(r.data);
+    if (t.startsWith(PREFIJO)) return Number(t.slice(PREFIJO.length));
+  }
+  return null;
+}
+
+async function alLeer({ message }) {
+  if (!pendiente || ocupado) return;
+  ocupado = true;
+  const { op, monto } = pendiente;
+  try {
+    let saldo = leerSaldo(message);
+    if (op === "nueva") {
+      const tieneDatos = message.records.some(r => r.recordType !== "empty");
+      if (tieneDatos && saldo === null && !confirm("La tarjeta tiene otros datos. ¿Borrarlos?")) {
+        pendiente = null;
+        msg("Cancelado.");
+        return;
+      }
+      saldo = 0;
+    } else if (saldo === null) {
+      msg("Tarjeta sin preparar. Usá 'Preparar tarjeta'.");
+      return;
+    }
+    if (op === "cargar") saldo += monto;
+    if (op === "gastar") {
+      if (monto > saldo) {
+        $("saldo").textContent = saldo;
+        pendiente = null;
+        msg("No alcanza el saldo 😢");
+        return;
+      }
+      saldo -= monto;
+    }
+    if (op !== "ver") {
+      msg("Guardando, no retires la tarjeta…");
+      await lector.write({ records: [{ recordType: "text", data: PREFIJO + saldo }] });
+    }
+    $("saldo").textContent = saldo;
+    pendiente = null;
+    msg("¡Listo! ✅");
+    navigator.vibrate?.(200);
+  } catch (e) {
+    msg("Falló, apoyá de nuevo. (" + e.message + ")");
+  } finally {
+    ocupado = false;
+  }
+}
+
+async function elegir(op) {
+  if (!("NDEFReader" in window)) return msg("Necesitás Chrome en Android con NFC.");
+  const monto = Number($("monto").value);
+  if ((op === "cargar" || op === "gastar") && !(Number.isInteger(monto) && monto > 0))
+    return msg("Poné un número entero mayor a 0.");
+  pendiente = { op, monto };
+  msg("Apoyá la tarjeta (si ya está apoyada, retirala y volvé a apoyarla).");
+  if (lector) return;
+  try {
+    const nuevo = new NDEFReader();
+    nuevo.onreading = alLeer;
+    nuevo.onreadingerror = () => msg("No pude leer la tarjeta. Puede no ser compatible.");
+    lector = nuevo;
+    await nuevo.scan();
+  } catch (e) {
+    lector = null;
+    msg("No se pudo activar el NFC: " + e.message);
+  }
+}
+
+document.querySelectorAll("button").forEach(b => b.onclick = () => elegir(b.dataset.op));
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
+</script>
+</body>
+</html>
