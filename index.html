@@ -4,20 +4,20 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="manifest.json">
-<title>Tarjeta de créditos</title>
+<title>Mi tarjeta</title>
 <style>
   body{font-family:system-ui,sans-serif;max-width:420px;margin:auto;padding:16px;text-align:center;background:#fff8e7;color:#222}
-  #saldo{font-size:72px;font-weight:700;margin:8px 0}
+  #saldo{font-size:56px;font-weight:700;margin:8px 0}
   button,input{font-size:20px;padding:14px;margin:6px 0;width:100%;box-sizing:border-box;border-radius:12px;border:1px solid #999}
   button{background:#6c3ce9;color:#fff;border:0}
   #msg{min-height:48px;font-size:18px}
 </style>
 </head>
 <body>
-<h1>💳 Mis créditos</h1>
+<h1>💳 Mis pesos</h1>
 <div id="saldo">–</div>
 <p id="msg">Tocá un botón y apoyá la tarjeta.</p>
-<input id="monto" type="number" min="1" step="1" value="10" inputmode="numeric">
+<input id="monto" type="number" min="1" step="1" value="100" inputmode="numeric">
 <button data-op="ver">👀 Ver saldo</button>
 <button data-op="cargar">➕ Cargar</button>
 <button data-op="gastar">➖ Gastar</button>
@@ -26,6 +26,7 @@
 <script>
 const PREFIJO = "CREDITOS:";
 const $ = id => document.getElementById(id);
+const pesos = n => "$ " + n.toLocaleString("es-AR");
 const msg = t => $("msg").textContent = t;
 let pendiente = null, lector = null, ocupado = false;
 
@@ -59,7 +60,7 @@ async function alLeer({ message }) {
     if (op === "cargar") saldo += monto;
     if (op === "gastar") {
       if (monto > saldo) {
-        $("saldo").textContent = saldo;
+        $("saldo").textContent = pesos(saldo);
         pendiente = null;
         msg("No alcanza el saldo 😢");
         return;
@@ -70,7 +71,7 @@ async function alLeer({ message }) {
       msg("Guardando, no retires la tarjeta…");
       await lector.write({ records: [{ recordType: "text", data: PREFIJO + saldo }] });
     }
-    $("saldo").textContent = saldo;
+    $("saldo").textContent = pesos(saldo);
     pendiente = null;
     msg("¡Listo! ✅");
     navigator.vibrate?.(200);
